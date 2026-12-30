@@ -14,62 +14,70 @@ concurrency:
 
 jobs:
   test:
+    name: UI, API and DB tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
-      SAMPLE_PASSWORD: ${{ secrets.SAMPLE_PASSWORD }}
-      TEST_KEY: ${{ secrets.TEST_KEY }}
+    defaults:
+      run:
+        working-directory: digital-lending-automation
     steps:
+      # The two projects sit next to each other, as on your computer, so the tests find the app's .env.
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          path: digital-lending-automation
 
-      - run: npm ci
-      - run: npm run check
-
-      - name: Check that the secrets are set
-        run: npx playwright test --list
-
-      - run: npx playwright install --with-deps chromium
-
-      # Only now, so that the checks above do not read the app's own code.
       - name: Get the app
         uses: actions/checkout@v7
         with:
-          repository: Dipesh111/ticket-booking
-          path: app
+          repository: Dipesh111/Digital-Lending
+          path: Digital-Lending
+
+      # No GitHub secrets are needed: every value is made up for this one run and thrown away afterwards.
+      - name: Make random passwords for this run
+        working-directory: Digital-Lending
+        run: |
+          ./setup.sh
+          grep -E '^(DB_PASSWORD|JWT_SECRET|TEST_KEY|SEED_PASSWORD)=' .env | cut -d= -f2- | sed 's/^/::add-mask::/'
 
       - name: Start the app
-        working-directory: app
+        working-directory: Digital-Lending
         run: |
           docker compose up --build --detach
-          curl --fail --silent --show-error --retry 40 --retry-delay 3 --retry-all-errors http://localhost:3000/api/v1/config
+          curl --fail --silent --show-error --retry 40 --retry-delay 3 --retry-all-errors http://localhost:4000/api/v1/health
 
-      - name: API, DB, UI and end-to-end tests
-        run: npm test
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: digital-lending-automation/requirements.txt
 
-      - name: Tests that must run alone
-        if: ${{ !cancelled() }}
-        env:
-          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report-serial
-        run: npm run test:serial
+      - name: Install the test tools
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+
+      - name: Run the UI, API and DB tests
+        run: python -m pytest -v
 
       - name: Show the app's log
         if: failure()
-        working-directory: app
-        run: docker compose logs --tail 300 api
+        working-directory: Digital-Lending
+        run: docker compose logs --tail 200
 
-      - name: Keep the reports
+      - uses: actions/setup-node@v7
+        if: ${{ !cancelled() }}
+        with:
+          node-version: 24
+
+      - name: Make the Allure report
+        if: ${{ !cancelled() }}
+        run: npx -y allure@3 awesome allure-results --single-file --group-by feature -o allure-report
+
+      - name: Keep the Allure report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
-          path: |
-            playwright-report/
-            playwright-report-serial/
+          name: allure-report
+          path: digital-lending-automation/allure-report/
           retention-days: 14
           if-no-files-found: ignore

@@ -44,9 +44,23 @@ def _secret(name: str) -> Secret:
 
 BASE_URL = (_own.get("BASE_URL") or "http://localhost:4000").rstrip("/")
 
+# The app's docker-compose.yml opens PostgreSQL to this computer only, on port 5433.
+DB_HOST = _own.get("DB_HOST") or "127.0.0.1"
+DB_PORT = int(_own.get("DB_PORT") or 5433)
+DB_NAME = _own.get("DB_NAME") or "lending"
+DB_USER = _own.get("DB_USER") or "lending"
+
 # Every test deletes the app's data first, so the tests only run against this computer.
-if urlsplit(BASE_URL).hostname not in ("localhost", "127.0.0.1"):
+_LOCAL = ("localhost", "127.0.0.1")
+if urlsplit(BASE_URL).hostname not in _LOCAL:
     raise RuntimeError(f"BASE_URL is {BASE_URL}. These tests delete all data, so they only run against localhost.")
+if DB_HOST not in _LOCAL:
+    raise RuntimeError(f"DB_HOST is {DB_HOST}. It must be the database of the app on this computer.")
 
 SEED_PASSWORD = _secret("SEED_PASSWORD")
 TEST_KEY = _secret("TEST_KEY")
+
+
+def db_password() -> Secret:
+    """Read only when a DB test needs it, so the UI and API tests run without it."""
+    return _secret("DB_PASSWORD")

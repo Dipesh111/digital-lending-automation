@@ -1,8 +1,63 @@
 # Digital Lending automation
 
-UI tests for the [Digital Lending](https://github.com/Dipesh111/Digital-Lending) practice app, with Python, Pytest, Playwright and Allure.
+UI, API and database tests for the [Digital Lending](https://github.com/Dipesh111/Digital-Lending) practice app, with Python, Pytest, Playwright and Allure. This project holds only tests: the app has its own project.
 
 **Every test deletes the app's data and loads the sample data again.** The tests refuse to run against anything but localhost.
+
+## All commands
+
+Run these in PowerShell, in this project's folder, after the set-up below.
+
+**Start and stop the app**
+
+```powershell
+docker compose --project-directory ..\Digital-Lending up -d      # start
+docker compose --project-directory ..\Digital-Lending ps         # is it running?
+docker compose --project-directory ..\Digital-Lending stop       # stop, and keep the data
+```
+
+**Run the tests**
+
+```powershell
+.\.venv\Scripts\python -m pytest -v                  # all 67 tests
+.\.venv\Scripts\python -m pytest -v --headless       # all, without showing the browser
+.\.venv\Scripts\python -m pytest -v -m ui            # only UI
+.\.venv\Scripts\python -m pytest -v -m api           # only API
+.\.venv\Scripts\python -m pytest -v -m db            # only database
+.\.venv\Scripts\python -m pytest -v -m smoke         # only the four sign-in checks
+.\.venv\Scripts\python -m pytest -v -m journey       # only the complete loan
+.\.venv\Scripts\python -m pytest -v --lf             # only the tests that failed last time
+```
+
+**Run one file or one test**
+
+```powershell
+.\.venv\Scripts\python -m pytest -v tests/api/test_api_payments.py
+.\.venv\Scripts\python -m pytest -v tests/api/test_api_payments.py::test_payment_is_for_the_next_emi
+```
+
+**See the Allure report of the last run**
+
+```powershell
+npx -y allure@3 awesome allure-results --single-file --group-by feature -o allure-report
+start allure-report\index.html
+```
+
+**Update after pulling a newer version**
+
+```powershell
+git pull
+.\.venv\Scripts\python -m pip install -r requirements.txt
+.\.venv\Scripts\python -m playwright install chromium
+```
+
+**Send your changes to GitHub**, which also runs the tests there
+
+```powershell
+git add -A
+git commit -m "Say what you changed"
+git push
+```
 
 ## Set up, once
 
@@ -24,16 +79,13 @@ python -m venv .venv
 
 ## Run
 
-Start the app first: run `docker compose up -d` in the Digital-Lending project. Then, in this project:
-
-```powershell
-.\.venv\Scripts\python -m pytest -v
-```
+Start the app first, then run the tests with the commands above. You can add these to any of them:
 
 | Add | What it does |
 |---|---|
 | `--slowmo 500` | Slows the browser down, so you can follow it |
 | `--headless` | Hides the browser, which is faster |
+| `-m ui`, `-m api` or `-m db` | Only the tests of that kind. API and DB tests open no browser |
 | `-m smoke` | Only the four sign-in checks, one for each role |
 | `-m journey` | Only the complete loan |
 | `-k officer` | Only tests with "officer" in the name |
@@ -43,6 +95,10 @@ The browser is visible on your computer. On a CI server, where `CI=true` is set,
 
 ## What is tested
 
+67 tests: 16 UI, 41 API and 10 database.
+
+### UI, in `tests/ui`: 16 tests
+
 | File | Checks | Tests |
 |---|---|---|
 | `test_login.py` | Each role signs in to its own page. A wrong password is refused | 5 |
@@ -51,26 +107,54 @@ The browser is visible on your computer. On a CI server, where `CI=true` is set,
 | `test_repayments.py` | A paid EMI is counted. A declined payment changes nothing | 2 |
 | `test_loan_journey.py` | Apply, get a score, approve, accept and pay the first EMI | 1 |
 
+### API, in `tests/api`: 41 tests
+
+These call the app's API directly, to check that its rules hold even without the screens.
+
+| File | Checks | Tests |
+|---|---|---|
+| `test_api_accounts.py` | Sign-in, the lock after 5 wrong passwords, and what each role and customer must not see | 18 |
+| `test_api_applications.py` | Limits, wrong values, documents, the lending rules, and only one open application | 13 |
+| `test_api_decisions.py` | The officer's limit, handing over, and the reason needed for a low score | 6 |
+| `test_api_payments.py` | Paying the next EMI, the same payment sent twice, declined payments | 4 |
+
+### Database, in `tests/db`: 10 tests
+
+These act through the API and then read what was saved in PostgreSQL. The connection is read-only.
+
+| File | Checks | Tests |
+|---|---|---|
+| `test_db_accounts.py` | Passwords are saved only as hashes | 1 |
+| `test_db_applications.py` | Details, documents, who decided, and the history. A refused request saves nothing | 4 |
+| `test_db_loans.py` | The EMI schedule adds up to the rupee, due dates, and what a payment changes | 5 |
+
 ## Allure report
 
 Every run saves its results in `allure-results` and replaces those of the run before. To turn them into a report, you need Node.js 22.18 or newer:
 
 ```powershell
-npx -y allure awesome allure-results --single-file --group-by feature -o allure-report
+npx -y allure@3 awesome allure-results --single-file --group-by feature -o allure-report
 start allure-report\index.html
 ```
 
-Tests are grouped by feature, and a failed test has a screenshot of every open page.
+UI, API and database tests are all in the one report, grouped by feature, for example "Login", "API: repayments" and "DB: loans and payments". It shows how long each test took and the error of each failed one. A failed UI test also has a screenshot of every open page. API and database tests have no screenshots, because they open no browser.
 
 ## On GitHub
 
-`.github/workflows/tests.yml` runs every test after each push to `main` and on pull requests. It starts the newest version of the Digital Lending app with random passwords made for that one run, so there are no secrets to set up.
+`.github/workflows/tests.yml` runs every test after each push to `main` and on pull requests. Each run:
 
-To see the result, open the **Actions** tab and choose a run. Its Allure report is under **Artifacts**: download it, unzip it and open `index.html`. To start a run yourself, choose **UI tests**, then **Run workflow**.
+1. Downloads this project and the newest version of the Digital Lending app, next to each other.
+2. Runs the app's `setup.sh`, which writes random passwords to `Digital-Lending/.env`.
+3. Starts the app with those passwords. The tests read the same file, so the values always match.
+4. Runs all the tests and makes the Allure report, even if a test failed.
+
+The machine and its passwords are deleted afterwards, so **there are no GitHub secrets to set up**. Any that are in the repository's settings are not used.
+
+To see the result, open the **Actions** tab and choose a run. Its Allure report is under **Artifacts**, as **allure-report**, for 14 days: download it, unzip it and open `index.html`. To start a run yourself, choose **Tests**, then **Run workflow**.
 
 ## Passwords and keys
 
-None are in this repository. The tests read `SEED_PASSWORD` and `TEST_KEY` from environment variables, from an optional `.env` here, or from `../Digital-Lending/.env`, in that order. `.env.example` shows the other settings.
+None are in this repository. The tests read `SEED_PASSWORD`, `TEST_KEY` and, for the DB tests, `DB_PASSWORD`, from environment variables, from an optional `.env` here, or from `../Digital-Lending/.env`, in that order. You need no `.env` here if the app is in `../Digital-Lending`. If you keep one, its values must match the app's. `.env.example` shows the other settings.
 
 ### See them, to sign in by hand
 
@@ -90,24 +174,34 @@ Don't run with `--tracing` and share the result: a trace records the password th
 
 | Folder or file | Holds |
 |---|---|
-| `tests` | The tests: login, applying, staff decisions, repayments and the full journey |
+| `tests` | The tests, in one folder for each kind: `ui`, `api` and `db` |
 | `pages` | One class for each screen, so a changed button is fixed in one place |
-| `utils` | Settings, sample accounts, sample files and the data reset |
+| `utils` | Settings, sample accounts, sample files, the data reset, the API calls (`api.py`) and the database connection (`db.py`) |
 | `.github/workflows` | Runs the tests on GitHub |
-| `conftest.py` | What every test shares: fresh data, signing in, headed mode and screenshots |
+| `conftest.py` | What every test shares: fresh data, signing in, the database connection, headed mode and screenshots |
 
 ## Add a test
 
+### UI
+
 1. Find the element's `data-testid` in the browser's developer tools (F12).
 2. Add it to the class for that screen in `pages`.
-3. Write the test in `tests`. `login(users.KAVYA)` gives you a page where Kavya is already signed in.
+3. Write the test in `tests/ui`. `login(users.KAVYA)` gives you a page where Kavya is already signed in.
+
+### API and database
+
+1. Look up the call at http://localhost:4000/docs. If `utils/api.py` has no method for it, add one or use `call`.
+2. Write the test in `tests/api`. `api_login(users.KAVYA)` gives you the API with Kavya signed in, and `visitor` gives you the API without signing in.
+3. To check what was saved, write the test in `tests/db` and add the `db` fixture: `db.row("select status from loans where id = %(id)s", id=loan_id)`.
 
 ## If something goes wrong
 
 | Message | What to do |
 |---|---|
 | `The app does not answer` | Start the app, and wait until http://localhost:4000 opens |
+| `No module named 'psycopg'` | Run `.\.venv\Scripts\python -m pip install -r requirements.txt` |
 | `SEED_PASSWORD was not found` | Run `setup.cmd` in the Digital-Lending project. If that project is in another place, set `APP_ENV_FILE` as `.env.example` shows |
 | `Could not sign in as ...` or `BAD_TEST_KEY` | The app is using older values than its `.env`. Run `docker compose up -d` in the Digital-Lending project |
+| `Could not open the database` | Run `docker compose up -d` in the Digital-Lending project. Port 5433 must be free for it. If a password is refused, compare `DB_PASSWORD` with the app's `.env` |
 | `Executable doesn't exist` | Run `.\.venv\Scripts\python -m playwright install chromium` |
 | The loan journey stops at `Checking credit score` | The app's background worker is not running. In the Digital-Lending project, look at `docker compose logs worker --tail 20` |

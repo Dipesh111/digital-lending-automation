@@ -6,6 +6,9 @@ from playwright.sync_api import Page
 
 from pages.login_page import LoginPage
 from utils import config, test_tools
+from utils.api import Api, expect_ok
+from utils.config import Secret
+from utils.db import Database
 
 
 def pytest_addoption(parser):
@@ -18,6 +21,13 @@ def pytest_configure(config):
     # The browser is visible on your computer. CI servers have no screen, and they all set CI=true.
     on_ci = os.environ.get("CI", "").lower() in ("1", "true")
     config.option.headed = not (config.getoption("--headless") or on_ci)
+
+
+def pytest_collection_modifyitems(items):
+    """Marks each test with its folder in tests, so that -m ui, -m api and -m db work."""
+    for item in items:
+        if item.path.parent.name in ("ui", "api", "db"):
+            item.add_marker(item.path.parent.name)
 
 
 @pytest.hookimpl(wrapper=True)
@@ -76,3 +86,36 @@ def login(new_context):
         return page
 
     return _login
+
+
+@pytest.fixture
+def visitor(playwright, base_url):
+    """The API for someone who has not signed in."""
+    request = playwright.request.new_context(base_url=base_url)
+    yield Api(request)
+    request.dispose()
+
+
+@pytest.fixture
+def api_login(playwright, base_url):
+    """api_login(email) signs in through the API and returns that person's Api. No browser is opened."""
+    requests = []
+
+    def _login(email: str) -> Api:
+        request = playwright.request.new_context(base_url=base_url)
+        requests.append(request)
+        with allure.step(f"Sign in to the API as {email}"):
+            session = expect_ok(Api(request).login(email))
+        return Api(request).with_token(Secret(session["token"]))
+
+    yield _login
+    for request in requests:
+        request.dispose()
+
+
+@pytest.fixture(scope="session")
+def db(app_is_ready):
+    """A read-only connection to the app's database."""
+    database = Database()
+    yield database
+    database.close()
