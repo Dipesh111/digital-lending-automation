@@ -1,0 +1,12 @@
+# Private values. These must never reach GitHub.
+.env
+
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+test-results/
+allure-results/
+allure-report/
+.idea/
+.vscode/
