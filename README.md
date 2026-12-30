@@ -62,9 +62,27 @@ start allure-report\index.html
 
 Tests are grouped by feature, and a failed test has a screenshot of every open page.
 
+## On GitHub
+
+`.github/workflows/tests.yml` runs every test after each push to `main` and on pull requests. It starts the newest version of the Digital Lending app with random passwords made for that one run, so there are no secrets to set up.
+
+To see the result, open the **Actions** tab and choose a run. Its Allure report is under **Artifacts**: download it, unzip it and open `index.html`. To start a run yourself, choose **UI tests**, then **Run workflow**.
+
 ## Passwords and keys
 
 None are in this repository. The tests read `SEED_PASSWORD` and `TEST_KEY` from environment variables, from an optional `.env` here, or from `../Digital-Lending/.env`, in that order. `.env.example` shows the other settings.
+
+### See them, to sign in by hand
+
+In PowerShell, in this project:
+
+```powershell
+notepad ..\Digital-Lending\.env
+```
+
+Every sample account has the same password: the value after `SEED_PASSWORD=`. The emails are in `utils/users.py`, for example `kavya@example.com` and `officer@example.com`. `TEST_KEY` opens http://localhost:4000/test-tools.
+
+Never copy these values into the code, `.env.example` or this file.
 
 Don't run with `--tracing` and share the result: a trace records the password that is typed in.
 
@@ -75,6 +93,7 @@ Don't run with `--tracing` and share the result: a trace records the password th
 | `tests` | The tests: login, applying, staff decisions, repayments and the full journey |
 | `pages` | One class for each screen, so a changed button is fixed in one place |
 | `utils` | Settings, sample accounts, sample files and the data reset |
+| `.github/workflows` | Runs the tests on GitHub |
 | `conftest.py` | What every test shares: fresh data, signing in, headed mode and screenshots |
 
 ## Add a test
