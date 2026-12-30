@@ -64,7 +64,7 @@ git push
 You need:
 
 - Python 3.10 or newer
-- The [Digital Lending](https://github.com/Dipesh111/Digital-Lending) app, set up as its README says, in a folder called `Digital-Lending` next to this one
+- The [Digital Lending](https://github.com/Dipesh111/Digital-Lending) app, set up as its README says. The commands here expect it in a folder called `Digital-Lending` next to this one
 - Node.js 22.18 or newer, only to open the Allure report
 
 In PowerShell:
@@ -75,7 +75,12 @@ cd digital-lending-automation
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r requirements.txt
 .\.venv\Scripts\python -m playwright install chromium
+Copy-Item .env.example .env
+notepad .env
+notepad ..\Digital-Lending\.env
 ```
+
+The last two commands open this project's settings and the app's. Copy the values of `DB_PASSWORD`, `SEED_PASSWORD` and `TEST_KEY` from the app's file into this project's `.env`, and save it. The other settings are already right.
 
 ## Run
 
@@ -145,23 +150,34 @@ UI, API and database tests are all in the one report, grouped by feature, for ex
 
 1. Downloads this project and the newest version of the Digital Lending app, next to each other.
 2. Runs the app's `setup.sh`, which writes random passwords to `Digital-Lending/.env`.
-3. Starts the app with those passwords. The tests read the same file, so the values always match.
-4. Runs all the tests and makes the Allure report, even if a test failed.
+3. Makes a `.env` for the tests from `.env.example` and those passwords, as you do on your computer.
+4. Starts the app.
+5. Runs all the tests and makes the Allure report, even if a test failed.
 
 The machine and its passwords are deleted afterwards, so **there are no GitHub secrets to set up**. Any that are in the repository's settings are not used.
 
 To see the result, open the **Actions** tab and choose a run. Its Allure report is under **Artifacts**, as **allure-report**, for 14 days: download it, unzip it and open `index.html`. To start a run yourself, choose **Tests**, then **Run workflow**.
 
-## Passwords and keys
+## Settings and passwords
 
-None are in this repository. The tests read `SEED_PASSWORD`, `TEST_KEY` and, for the DB tests, `DB_PASSWORD`, from environment variables, from an optional `.env` here, or from `../Digital-Lending/.env`, in that order. You need no `.env` here if the app is in `../Digital-Lending`. If you keep one, its values must match the app's. `.env.example` shows the other settings.
+Every setting of the tests is in one file, `.env` in this project. `utils/config.py` reads it. Git ignores the file, so it never reaches GitHub. `.env.example` lists the settings without the private values.
+
+| Setting | What it is |
+|---|---|
+| `BASE_URL` | Address of the app. The API is at the same address, under `/api/v1` |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` | Where the app's database is |
+| `DB_PASSWORD` | Private. Opens the database |
+| `SEED_PASSWORD` | Private. Signs in as any sample account |
+| `TEST_KEY` | Private. Resets the data and switches practice bugs on |
+
+The app makes the three private values, and this project keeps a copy. **If the app's values change, copy them again.** An environment variable with the same name wins over the file.
 
 ### See them, to sign in by hand
 
 In PowerShell, in this project:
 
 ```powershell
-notepad ..\Digital-Lending\.env
+notepad .env
 ```
 
 Every sample account has the same password: the value after `SEED_PASSWORD=`. The emails are in `utils/users.py`, for example `kavya@example.com` and `officer@example.com`. `TEST_KEY` opens http://localhost:4000/test-tools.
@@ -200,8 +216,8 @@ Don't run with `--tracing` and share the result: a trace records the password th
 |---|---|
 | `The app does not answer` | Start the app, and wait until http://localhost:4000 opens |
 | `No module named 'psycopg'` | Run `.\.venv\Scripts\python -m pip install -r requirements.txt` |
-| `SEED_PASSWORD was not found` | Run `setup.cmd` in the Digital-Lending project. If that project is in another place, set `APP_ENV_FILE` as `.env.example` shows |
-| `Could not sign in as ...` or `BAD_TEST_KEY` | The app is using older values than its `.env`. Run `docker compose up -d` in the Digital-Lending project |
-| `Could not open the database` | Run `docker compose up -d` in the Digital-Lending project. Port 5433 must be free for it. If a password is refused, compare `DB_PASSWORD` with the app's `.env` |
+| `... is missing. Add it to the .env file` | Open `.env` in this project and add that setting. `.env.example` lists them all |
+| `Could not sign in as ...` or `BAD_TEST_KEY` | `SEED_PASSWORD` or `TEST_KEY` in `.env` is not the app's. Copy it again from the app's `.env`. If they are the same, run `docker compose up -d` in the Digital-Lending project |
+| `Could not open the database` | Run `docker compose up -d` in the Digital-Lending project. Port 5433 must be free for it. If a password is refused, `DB_PASSWORD` in `.env` is not the app's |
 | `Executable doesn't exist` | Run `.\.venv\Scripts\python -m playwright install chromium` |
 | The loan journey stops at `Checking credit score` | The app's background worker is not running. In the Digital-Lending project, look at `docker compose logs worker --tail 20` |

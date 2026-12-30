@@ -21,7 +21,6 @@ jobs:
       run:
         working-directory: digital-lending-automation
     steps:
-      # The two projects sit next to each other, as on your computer, so the tests find the app's .env.
       - uses: actions/checkout@v7
         with:
           path: digital-lending-automation
@@ -38,6 +37,12 @@ jobs:
         run: |
           ./setup.sh
           grep -E '^(DB_PASSWORD|JWT_SECRET|TEST_KEY|SEED_PASSWORD)=' .env | cut -d= -f2- | sed 's/^/::add-mask::/'
+
+      # GitHub does not have your .env, so each run makes its own, with the private values that the app has just made.
+      - name: Make the .env of the tests
+        run: |
+          cp .env.example .env
+          grep -E '^(DB_PASSWORD|SEED_PASSWORD|TEST_KEY)=' ../Digital-Lending/.env >> .env
 
       - name: Start the app
         working-directory: Digital-Lending
